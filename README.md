@@ -5,15 +5,14 @@ no third-party `smart-leds`/RMT abstraction in between.
 
 ## Why this exists
 
-Extracted from real-hardware debugging on an ESP32-C6
-([`jcmendez/fall_sensor-rust`](https://github.com/jcmendez/fall_sensor-rust))
-after [`esp-hal-smartled2`](https://crates.io/crates/esp-hal-smartled2)
-proved unable to reliably update a WS2812 pixel to a *changing* value on
-repeated writes — a single steady color always rendered correctly, but
-blink/breathe patterns (i.e. anything other than "set it once and leave it")
-reliably corrupted: either sticking on a stale frame, or bleeding a
-previously-sent channel's value into later frames (a once-used blue value
-would visibly tint every later color — red became pink, green became cyan).
+Extracted from real-hardware debugging on an ESP32-C6 after
+[`esp-hal-smartled2`](https://crates.io/crates/esp-hal-smartled2) proved
+unable to reliably update a WS2812 pixel to a *changing* value on repeated
+writes — a single steady color always rendered correctly, but blink/breathe
+patterns (i.e. anything other than "set it once and leave it") reliably
+corrupted: either sticking on a stale frame, or bleeding a previously-sent
+channel's value into later frames (a once-used blue value would visibly
+tint every later color — red became pink, green became cyan).
 
 Root cause: that crate — like most WS2812/RMT drivers, including an earlier
 version of this one — relies on the RMT channel's idle-low state *between*
@@ -26,29 +25,29 @@ does. This crate always appends an explicit reset pulse, and transmits in
 status registers — no interrupt/async-waker path at all) so a bug in an
 async completion path can't be a variable either.
 
-Full debugging writeup:
-[`jcmendez/alerter_o1space_rust`'s `doc/learnings.md`](https://github.com/jcmendez/alerter_o1space_rust/blob/main/doc/learnings.md)
-(search "WS2812").
-
 ## RMT clock tick period is chip- and configuration-specific — verify it
 
-Every `Timing` field is a count of RMT clock *ticks*, not nanoseconds. The
-tick period depends on your chip's RMT clock source (which varies by chip
-family, and isn't always what `esp-hal`'s own metadata suggests — this crate
-exists partly *because* that assumption was wrong once already) and on
-`Rmt::new`'s requested frequency.
+Every `Timing` field is a count of RMT clock *ticks*, not nanoseconds, and
+`Ws2812::new` takes an explicit `clk_divider` alongside it. The resulting
+tick period depends on your chip's RMT clock source, which varies by chip
+family (this crate exists partly *because* that assumption was wrong once
+already, on an ESP32-C6) and on `Rmt::new`'s requested frequency combined
+with that `clk_divider`.
 
-`Timing::WS2812_AT_12_5NS_TICK` is confirmed correct on an ESP32-C6 with:
+Two presets are confirmed on real hardware so far:
 
-```rust
-let rmt = Rmt::new(peripherals.RMT, Rate::from_mhz(80))?;
-```
+| Constant | Chip | `Rmt::new` frequency | `clk_divider` | Datasheet variant |
+|---|---|---|---|---|
+| `Timing::WS2812_AT_12_5NS_TICK_ESP32C6` | ESP32-C6 | 80MHz | `2` | WS2812 (6-pin) |
+| `Timing::WS2812B_AT_12_5NS_TICK_ESP32C3` | ESP32-C3 | 80MHz | `1` | WS2812B (4-pin) |
 
-in your own setup code (this crate fixes the *channel's* additional clock
-divider internally to reproduce the same recipe). If you're on a different
-chip or clock configuration, verify on real hardware — a logic analyzer is
-the reliable way. Empirically, a wrong tick period here doesn't fail loudly;
-it renders as anything from "stuck on one color" to "completely dark".
+Both land on the same 12.5ns tick period, reached differently because the
+two chips default their RMT clock source differently (a fixed 80MHz PLL on
+C6, the APB clock — itself fixed at 80MHz on C3 — on C3). If you're on a
+different chip or clock configuration, verify on real hardware — a logic
+analyzer is the reliable way. Empirically, a wrong tick period here doesn't
+fail loudly; it renders as anything from "stuck on one color" to
+"completely dark".
 
 ## Usage
 
@@ -59,7 +58,8 @@ let rmt = Rmt::new(peripherals.RMT, Rate::from_mhz(80))?;
 let mut led = Ws2812::<{ buffer_len(1) }>::new(
     rmt.channel0,
     peripherals.GPIO1,
-    Timing::WS2812_AT_12_5NS_TICK,
+    Timing::WS2812_AT_12_5NS_TICK_ESP32C6,
+    2, // clk_divider -- must match the constant's own doc comment
 )?;
 led.write(&[RGB8::new(0, 30, 0)])?;
 ```
@@ -68,7 +68,12 @@ For more than one pixel, size the buffer for however many you have:
 
 ```rust
 const PIXELS: usize = 25;
-let mut leds = Ws2812::<{ buffer_len(PIXELS) }>::new(rmt.channel0, peripherals.GPIO8, Timing::WS2812_AT_12_5NS_TICK)?;
+let mut leds = Ws2812::<{ buffer_len(PIXELS) }>::new(
+    rmt.channel0,
+    peripherals.GPIO8,
+    Timing::WS2812B_AT_12_5NS_TICK_ESP32C3,
+    1,
+)?;
 leds.write(&[RGB8::new(0, 30, 0); PIXELS])?;
 ```
 
