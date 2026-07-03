@@ -1,0 +1,30 @@
+[package]
+name = "ws2812-rmt"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+description = "Minimal WS2812/NeoPixel driver over esp-hal's RMT peripheral -- no third-party smart-leds abstraction"
+repository = "https://github.com/jcmendez/ws2812-rmt"
+readme = "README.md"
+keywords = ["ws2812", "neopixel", "esp32", "rmt", "no-std"]
+categories = ["embedded", "hardware-support", "no-std"]
+
+[dependencies.esp-hal]
+version = "~1.1.0"
+default-features = false
+features = ["requires-unstable", "unstable"]
+
+[dependencies.smart-leds-trait]
+version = "0.3"
+
+[features]
+esp32 = ["esp-hal/esp32"]
+esp32c2 = ["esp-hal/esp32c2"]
+esp32c3 = ["esp-hal/esp32c3"]
+esp32c5 = ["esp-hal/esp32c5"]
+esp32c6 = ["esp-hal/esp32c6"]
+esp32c61 = ["esp-hal/esp32c61"]
+esp32h2 = ["esp-hal/esp32h2"]
+esp32s2 = ["esp-hal/esp32s2"]
+esp32s3 = ["esp-hal/esp32s3"]
