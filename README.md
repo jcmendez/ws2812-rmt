@@ -89,6 +89,12 @@ CI only exercises `esp32c3`/`esp32c6` (RISC-V targets installable via plain
 `rustup`, no Xtensa toolchain needed) — the others should work by the same
 `esp-hal` feature-forwarding mechanism, but haven't been build-tested here.
 
+## Contributing
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for
+development setup, the checks CI runs, and what evidence is needed for
+new `Timing` presets or chip support.
+
 ## License
 
 Licensed under either of
